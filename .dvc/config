@@ -1,0 +1,5 @@
+[core]
+    remote = s3
+['remote "s3"']
+    url = s3://airagfoundation-evalsbucket8b3b82af-h6vct5kotw3l/dvc
+    region = us-east-1
