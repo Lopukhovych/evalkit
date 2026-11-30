@@ -1,0 +1,37 @@
+[project]
+name = "evalkit"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Volodymyr Lopukhovych", email = "volodymyr.l@btigroup.io" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.44.14",
+    "httpx>=0.29.0",
+    "mlflow>=3.18.0",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+evalkit = "evalkit:main"
+
+[project.optional-dependencies]
+local = [
+    "ollama>=0.6.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "dvc[s3]>=2.1.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
