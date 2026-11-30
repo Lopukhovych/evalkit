@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-evalkit = "evalkit:main"
+evalkit = "evalkit.cli:main"
 
 [project.optional-dependencies]
 local = [
@@ -30,7 +30,6 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "dvc[s3]>=2.1.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",

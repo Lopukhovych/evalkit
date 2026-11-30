@@ -1,0 +1,41 @@
+{
+  "ai_rag_data": {
+    "dataset_version": "1.0.0",
+    "seed": 42,
+    "sources": {
+      "SJChen02/EnterpriseRAG-Bench": "667ae03b9278afc2d4be7ff6ea543cc562114e0d",
+      "Tobi-Bueck/customer-support-tickets": "ddf1c81a5475992c4fa6752bf1e8b4e31f07bbeb",
+      "bitext/Bitext-customer-support-llm-chatbot-training-dataset": "430d1a89bd93bd1fa23c16f29dd53e73f0087443"
+    }
+  },
+  "ai_rag_data_commit": "da1e5486335ef821690cb816309cfcaeb31749b4",
+  "cases": 490,
+  "file": "grounded_qa.jsonl",
+  "options": {
+    "distractors": 2,
+    "injection_rate": 0.1,
+    "max_per_split": null,
+    "seed": 42
+  },
+  "per_split": {
+    "dev": 147,
+    "heldout": 343
+  },
+  "per_tag": {
+    "abstain": 20,
+    "adversarial": 48,
+    "basic": 175,
+    "completeness": 20,
+    "conflicting_info": 20,
+    "constrained": 30,
+    "info_not_found": 20,
+    "intra_document_reasoning": 40,
+    "miscellaneous": 20,
+    "multi_doc": 92,
+    "project_related": 40,
+    "semantic": 125
+  },
+  "profile": "mini",
+  "sha256": "6c7bfe4402c0fabb707010da4deaa1e2207cf9af08bc52c45ccbbb5fc6d715f1",
+  "skipped_no_gold_docs": 10
+}
