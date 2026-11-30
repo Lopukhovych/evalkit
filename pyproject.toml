@@ -1,10 +1,10 @@
 [project]
 name = "evalkit"
 version = "0.1.0"
-description = "Add your description here"
+description = "Evaluation toolkit for LLM systems on Amazon Bedrock: deterministic scorers, calibrated LLM-as-judge, human review, statistics, CI gate, online scoring"
 readme = "README.md"
 authors = [
-    { name = "Volodymyr Lopukhovych", email = "volodymyr.l@btigroup.io" }
+    { name = "Volodymyr Lopukhovych", email = "volod9646@gmail.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
@@ -35,3 +35,18 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+extend-exclude = ["data"]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+files = ["src"]
+exclude = ["data/"]
