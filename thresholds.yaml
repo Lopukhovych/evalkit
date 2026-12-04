@@ -1,0 +1,10 @@
+# Gate rules. `min` fails the gate; `warn` only colors the report yellow.
+# `tolerance` is how far a metric may drop below baseline.json before the gate fails.
+tolerance: 0.02
+max_error_rate: 0.02
+metrics:
+  schema_valid: {min: 0.95, warn: 0.98}
+  abstention_match: {min: 0.80, warn: 0.90}
+  cited_doc_f1: {min: 0.60, warn: 0.75}
+  # lexical proxy: the gold answers themselves score about 0.92, so keep this min low
+  fact_recall: {min: 0.40, warn: 0.60}

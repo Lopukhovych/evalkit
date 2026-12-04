@@ -129,3 +129,24 @@ def test_deterministic_scores_are_repeatable():
     out = parse_output('{"answer": "48 hours", "cited_doc_ids": ["d1"]}')
     assert contains_facts(case, out) == contains_facts(case, out)
     assert cited_doc_f1(case, out) == cited_doc_f1(case, out)
+
+
+def test_fact_recall_is_lexical_and_skips_empty():
+    from evalkit.scorers.exact import fact_recall
+
+    case = make_case(answer_facts=["The default limit for uploads is 10 MiB per file."])
+    hit = fact_recall(case, Output(answer="Uploads are limited to 10 MiB per file by default."))
+    assert hit.value == 1.0 and hit.applicable
+    miss = fact_recall(case, Output(answer="I do not know."))
+    assert miss.value == 0.0
+    assert not fact_recall(make_case(), Output(answer="x")).applicable
+
+
+def test_fact_recall_strips_rubric_lead_in():
+    from evalkit.scorers.exact import fact_recall
+
+    case = make_case(
+        answer_facts=["The answer must state that Priya Desai says cost-ops approves termination."]
+    )
+    out = Output(answer="Priya Desai states that cost-ops approves termination after 72h.")
+    assert fact_recall(case, out).value == 1.0
