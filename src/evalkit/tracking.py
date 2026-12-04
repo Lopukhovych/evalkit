@@ -13,7 +13,7 @@ def log_run(
     meta: RunMeta,
     summary: dict[str, Any],
     artifacts: Sequence[Path],
-    tracking_uri: str = "file:./mlruns",
+    tracking_uri: str = "sqlite:///mlflow.db",
     experiment: str = "evalkit",
     mlflow_module: Any = None,
 ) -> None:
