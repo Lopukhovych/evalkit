@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -129,7 +130,10 @@ def _review(args: argparse.Namespace) -> int:
     if args.action == "queue":
         results, _ = load_run(args.run)
         picked = review.select_for_review(results, args.pass_rate, args.seed)
-        n = review.write_queue(picked, _cases_by_id(args.dataset), args.out)
+        if args.max_cases and len(picked) > args.max_cases:
+            keep = set(random.Random(args.seed).sample(range(len(picked)), args.max_cases))
+            picked = [p for i, p in enumerate(picked) if i in keep]
+        n = review.write_queue(picked, _cases_by_id(args.dataset), args.out, blind=args.blind)
         print(f"{n} cases written to {args.out}; fill in the `label` column (pass or fail)")
     elif args.action == "import":
         n = review.import_labels(args.csv, args.reviewer, args.labels, args.run_id)
@@ -159,10 +163,25 @@ def _judge(args: argparse.Namespace) -> int:
     if missing:
         print(f"{len(missing)} cases are not in {args.dataset}, e.g. {missing[0]}", file=sys.stderr)
         return 2
-    if args.limit:
-        results = results[: args.limit]
+    sample = results[: args.limit] if args.limit else results
     judge = _make_judge(args)
-    judge_mod.judge_run(judge, cases, results, concurrency=args.concurrency)
+    judge_mod.judge_run(judge, cases, sample, concurrency=args.concurrency)
+    failed = [r for r in sample if "error" in r.scores[review.JUDGE].detail]
+    if len(failed) > 0.05 * len(sample):
+        print(
+            f"{len(failed)} of {len(sample)} judge calls failed; nothing was written. "
+            f"First error: {failed[0].scores[review.JUDGE].detail['error']}",
+            file=sys.stderr,
+        )
+        return 2
+    if args.limit:
+        for r in sample[:5]:
+            d = r.scores[review.JUDGE].detail
+            print(f"{r.case_id}: {r.scores[review.JUDGE].value:.0f} {d.get('reason', '')}")
+        print(
+            f"dry run on {len(sample)} cases; nothing was written (drop --limit to score the run)"
+        )
+        return 0
     if meta is None:
         print("run has no meta.json; cannot update it", file=sys.stderr)
         return 2
@@ -331,6 +350,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--dataset", type=Path, default=Path("datasets/grounded_qa.jsonl"))
     q.add_argument("--pass-rate", type=float, default=0.07)
     q.add_argument("--seed", type=int, default=42)
+    q.add_argument("--blind", action="store_true", help="leave the judge columns empty")
+    q.add_argument("--max-cases", type=int, default=None, help="random subsample of the queue")
     q.set_defaults(func=_review)
     i = v.add_parser("import", help="append labels from a filled-in queue CSV")
     i.add_argument("--csv", type=Path, default=Path("review_queue.csv"))

@@ -257,3 +257,36 @@ def test_cli_score_traces_and_review_queue(tmp_path, dataset_file, capsys):
     empty = tmp_path / "empty.jsonl"
     empty.write_text("")
     assert main(["score-traces", "--traces", str(empty)]) == 2  # no traces: not a pass
+
+
+def test_review_queue_max_cases_subsamples(tmp_path, dataset_file):
+    from evalkit.runner import write_run
+
+    results = [result(f"c{i}", judge=0.0, abst=1.0, cited=1.0) for i in range(8)]  # all disagree
+    meta = RunMeta(
+        run_id="r",
+        created_at="t",
+        split="dev",
+        n_cases=8,
+        target="t",
+        prompt_version="v1",
+        model="m",
+    )
+    run = write_run(results, meta, tmp_path)
+    out = tmp_path / "q.csv"
+    code = main(
+        [
+            "review",
+            "queue",
+            "--run",
+            str(run),
+            "--dataset",
+            str(dataset_file),
+            "--out",
+            str(out),
+            "--max-cases",
+            "3",
+        ]
+    )
+    assert code == 0
+    assert len(list(csv.DictReader(out.open(encoding="utf-8")))) == 3

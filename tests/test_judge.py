@@ -116,3 +116,53 @@ def test_cross_vendor_table_and_models(tmp_path, dataset_file):
     assert "| model-a |" in table and "| model-b |" in table
     assert "n/a (no price)" in table  # model-b has no price entry
     assert crossvendor.slug("us.amazon.nova-lite-v1:0") == "us-amazon-nova-lite-v1-0"
+
+
+def test_model_error_is_not_a_score():
+    jd = j.Judge(FakeClient([RuntimeError("AccessDenied")]), "m", retries=0)
+    s = jd.score(make(), res())
+    assert s.applicable is False and "AccessDenied" in s.detail["error"]
+
+
+def test_judge_command_refuses_to_write_when_calls_fail(
+    tmp_path, dataset_file, capsys, monkeypatch
+):
+    from evalkit import cli
+    from evalkit.runner import write_run
+
+    results = [res("c0"), res("c1")]
+    from evalkit.models import RunMeta
+
+    meta = RunMeta(
+        run_id="r",
+        created_at="t",
+        split="dev",
+        n_cases=2,
+        target="t",
+        prompt_version="v1",
+        model="m",
+    )
+    path = write_run(results, meta, tmp_path)
+    before = path.read_text()
+
+    class Denied:
+        def converse(self, *a, **k):
+            raise RuntimeError("AccessDeniedException")
+
+    monkeypatch.setattr(cli, "BedrockClient", lambda: Denied())
+    monkeypatch.setattr(cli, "load_env", lambda *a, **k: {})
+    code = cli.main(
+        [
+            "judge",
+            "--run",
+            str(path),
+            "--dataset",
+            str(dataset_file),
+            "--judge-model",
+            "some-model",
+            "--cache-dir",
+            str(tmp_path / "c"),
+        ]
+    )
+    assert code == 2 and path.read_text() == before
+    assert "AccessDeniedException" in capsys.readouterr().err

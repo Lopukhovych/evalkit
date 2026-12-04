@@ -3,3 +3,12 @@
 # reports its cost as unknown. Keys match the end of the inference profile ID.
 amazon.nova-micro-v1:0: {input_per_1m: 0.035, output_per_1m: 0.14}
 amazon.nova-lite-v1:0: {input_per_1m: 0.06, output_per_1m: 0.24}
+# Geo (us.*) cross-region inference rates, us-east-1, checked 2026-12-03. Global (global.*) profiles are ~10% cheaper.
+anthropic.claude-haiku-5-5: {input_per_1m: 0.11, output_per_1m: 0.55}
+anthropic.claude-sonnet-5-5: {input_per_1m: 2.20, output_per_1m: 11.00}
+meta.llama3-3-70b-instruct-v1:0: {input_per_1m: 0.72, output_per_1m: 0.72}
+# Haiku 4.5: AWS now lists only a Global (global.*) rate; there is no Geo (us.*) row, so this may undercount us.* calls.
+anthropic.claude-haiku-4-5-20251001-v1:0: {input_per_1m: 1.00, output_per_1m: 5.00}
+mistral.pixtral-large-2502-v1:0: {input_per_1m: 2.00, output_per_1m: 6.00}
+openai.gpt-oss-120b-1:0: {input_per_1m: 0.15, output_per_1m: 0.60}
+mistral.mistral-large-3-675b-instruct: {input_per_1m: 0.50, output_per_1m: 1.50}

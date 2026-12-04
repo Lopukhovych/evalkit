@@ -96,3 +96,7 @@ The caller must grant `id-token: write` in the job that calls the workflow, or O
 ## Versioning
 
 Semantic versioning. Scorer names, the `ScoreResult` model and the inputs of both reusable workflows are the public API; breaking changes bump the minor version while on 0.x. Downstream repos pin tags, never `main`.
+
+## Labeling rubric
+
+Judge and reviewer use the same rule. **pass**: every fact the question asks for is present and consistent with the reference; different wording and extra correct detail are fine, and details the question does not ask for are not required. **fail**: an asked-for fact is missing or wrong, the answer contradicts the reference, or it invents conflicting facts; for list or multi-part questions, every asked item must be there. If the reference says the documents do not answer the question, pass only a clear "not available". Label from the question, the expected answer and the model answer; do not look at the judge's verdict first.

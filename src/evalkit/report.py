@@ -62,7 +62,7 @@ def summarize(
         for tag in tags
     }
     ranked = sorted(results, key=lambda r: (_case_mean(r), r.case_id))
-    latencies = [r.latency_s for r in results if not r.cached and not r.error]
+    latencies = [r.latency_s for r in results if not r.error and r.latency_s > 0]
     costs = [r.cost_usd for r in results if r.cost_usd is not None]
     return {
         "n_cases": len(results),
