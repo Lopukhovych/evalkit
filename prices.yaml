@@ -12,3 +12,4 @@ anthropic.claude-haiku-4-5-20251001-v1:0: {input_per_1m: 1.00, output_per_1m: 5.
 mistral.pixtral-large-2502-v1:0: {input_per_1m: 2.00, output_per_1m: 6.00}
 openai.gpt-oss-120b-1:0: {input_per_1m: 0.15, output_per_1m: 0.60}
 mistral.mistral-large-3-675b-instruct: {input_per_1m: 0.50, output_per_1m: 1.50}
+qwen.qwen3-next-80b-a3b: {input_per_1m: 0.15, output_per_1m: 1.20}

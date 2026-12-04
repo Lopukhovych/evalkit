@@ -166,3 +166,21 @@ def test_judge_command_refuses_to_write_when_calls_fail(
     )
     assert code == 2 and path.read_text() == before
     assert "AccessDeniedException" in capsys.readouterr().err
+
+
+def test_cross_vendor_footer_names_the_judge_and_flags_same_vendor():
+    from evalkit import crossvendor
+
+    summary = {
+        "metrics": {j.JUDGE: {"mean": 0.5, "ci_lo": 0.4, "ci_hi": 0.6}},
+        "cost_usd": 1.0,
+        "n_cases": 10,
+        "latency_p95": 1.0,
+    }
+    rows = [("us.amazon.nova-lite-v1:0", summary), ("openai.gpt-oss-120b-1:0", summary)]
+    text = crossvendor.render_table(rows, "dev", "p", judge_model="openai.gpt-oss-120b-1:0")
+    assert "Judged by `openai.gpt-oss-120b-1:0`" in text
+    assert "share the judge's vendor: openai.gpt-oss-120b-1:0" in text
+    assert crossvendor.vendor("us.anthropic.claude-sonnet-4-6") == "anthropic"
+    other = crossvendor.render_table(rows[:1], "dev", "p", judge_model="openai.gpt-oss-120b-1:0")
+    assert "does not apply" in other

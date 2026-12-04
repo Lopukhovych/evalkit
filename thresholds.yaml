@@ -8,3 +8,6 @@ metrics:
   cited_doc_f1: {min: 0.60, warn: 0.75}
   # lexical proxy: the gold answers themselves score about 0.92, so keep this min low
   fact_recall: {min: 0.40, warn: 0.60}
+  # LLM judge (gpt-oss-120b, rubric judge_v2), kappa 0.65, see docs/eval_report.md.
+  # optional: applied when the gated run has judge scores, skipped otherwise (CI runs do not judge)
+  judge_correctness: {min: 0.60, warn: 0.70, optional: true}

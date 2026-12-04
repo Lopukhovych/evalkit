@@ -3,6 +3,7 @@
     "abstention_match": 0.9766763848396501,
     "cited_doc_f1": 0.9008454454518595,
     "fact_recall": 0.4955298838277562,
+    "judge_correctness": 0.7376093294460642,
     "schema_valid": 0.9766763848396501
   },
   "run_id": "qa_v2"

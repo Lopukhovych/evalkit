@@ -67,7 +67,20 @@ def _ci(m: dict[str, Any] | None) -> str:
     return f"{m['mean']:.3f} ({m['ci_lo']:.3f} to {m['ci_hi']:.3f})"
 
 
-def render_table(rows: Sequence[tuple[str, dict[str, Any]]], split: str, prompt: str) -> str:
+def vendor(model: str) -> str:
+    """Vendor prefix of a Bedrock model or profile ID: `us.amazon.nova-lite-v1:0` -> `amazon`."""
+    parts = model.split(".")
+    if parts[0] in {"us", "eu", "apac", "global", "us-gov"} and len(parts) > 1:
+        parts = parts[1:]
+    return parts[0]
+
+
+def render_table(
+    rows: Sequence[tuple[str, dict[str, Any]]],
+    split: str,
+    prompt: str,
+    judge_model: str | None = None,
+) -> str:
     """rows: (label, summary) per model. Quality is the judge score when present."""
     has_judge = all(JUDGE in s["metrics"] for _, s in rows)
     quality = JUDGE if has_judge else "fact_recall"
@@ -93,11 +106,18 @@ def render_table(rows: Sequence[tuple[str, dict[str, Any]]], split: str, prompt:
             f"| {_fmt(s['latency_p95'], '.2f')} | {cost_text} |"
         )
     lines.append("")
-    if has_judge:
-        lines.append(
-            "A Claude model judged outputs; when the judge and a target share a vendor, "
-            "the score may favor it (self-preference). Read the Claude row with that in mind."
-        )
+    if has_judge and judge_model:
+        same = [label for label, _ in rows if vendor(label) == vendor(judge_model)]
+        lines.append(f"Judged by `{judge_model}` (rubric and calibration in the eval report).")
+        if same:
+            lines.append(
+                "A judge may favor outputs from its own vendor (self-preference); "
+                f"these rows share the judge's vendor: {', '.join(same)}."
+            )
+        else:
+            lines.append("No target shares the judge's vendor, so self-preference does not apply.")
+    elif has_judge:
+        lines.append("Quality is judged by an LLM; the judge model is not recorded here.")
     else:
         lines.append("No judge scores yet: quality uses the lexical `fact_recall` proxy.")
     return "\n".join(lines) + "\n"

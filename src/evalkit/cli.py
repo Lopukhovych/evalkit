@@ -261,7 +261,9 @@ def _cross_vendor(args: argparse.Namespace) -> int:
         summary = report.summarize(results, thresholds)
         path.with_suffix(".md").write_text(report.render_markdown(summary, meta))
         rows.append((target.model, summary))
-    table = crossvendor.render_table(rows, args.split, Path(args.target).stem)
+    table = crossvendor.render_table(
+        rows, args.split, Path(args.target).stem, judge.model_id if judge else None
+    )
     (args.out_dir / "cross_vendor.md").write_text(table)
     print(table)
     print(f"wrote {args.out_dir / 'cross_vendor.md'} and one run file per model")

@@ -290,3 +290,15 @@ def test_review_queue_max_cases_subsamples(tmp_path, dataset_file):
     )
     assert code == 0
     assert len(list(csv.DictReader(out.open(encoding="utf-8")))) == 3
+
+
+def test_gate_skips_optional_metric_but_fails_required_one():
+    from evalkit import gate
+
+    summary = {"metrics": {"a": {"mean": 0.9}}, "errors": 0, "n_cases": 1}
+    rules = {"metrics": {"a": {"min": 0.5}, "judge": {"min": 0.6, "optional": True}}}
+    passed, rows = gate.evaluate(summary, rules, {})
+    assert passed and {r["metric"]: r["verdict"] for r in rows}["judge"] == "skipped"
+    rules["metrics"]["judge"] = {"min": 0.6}
+    passed, _ = gate.evaluate(summary, rules, {})
+    assert not passed

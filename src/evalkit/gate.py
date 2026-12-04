@@ -27,12 +27,18 @@ def write_baseline(summary: dict[str, Any], path: str | Path, run_id: str) -> No
 def evaluate(
     summary: dict[str, Any], thresholds: dict[str, Any], baseline: dict[str, float]
 ) -> tuple[bool, list[dict[str, Any]]]:
-    """Returns (passed, rows). A metric with a rule that the run lacks also fails the gate."""
+    """Returns (passed, rows). A metric with a rule that the run lacks fails the gate,
+    unless the rule is marked `optional: true`."""
     rules = thresholds.get("metrics", {})
     tolerance = float(thresholds.get("tolerance", 0.0))
     rows, passed = [], True
     for name, rule in rules.items():
         m = summary["metrics"].get(name)
+        if m is None and rule.get("optional"):
+            rows.append(
+                {"metric": name, "value": None, "verdict": "skipped", "why": "not in this run"}
+            )
+            continue
         if m is None:
             rows.append({"metric": name, "value": None, "verdict": "FAIL", "why": "missing"})
             passed = False
