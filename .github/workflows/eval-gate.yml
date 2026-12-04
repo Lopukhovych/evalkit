@@ -1,0 +1,110 @@
+name: eval-gate
+# Reusable workflow. A caller grants `id-token: write` in the job that uses it, or OIDC fails:
+#   permissions: { id-token: write, contents: read, pull-requests: write }
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: Prompt YAML, http URL, or fake:oracle
+        required: true
+        type: string
+      split:
+        type: string
+        default: heldout
+      baseline:
+        description: Path of baseline.json in the caller repo
+        required: true
+        type: string
+      thresholds:
+        description: Path of thresholds.yaml in the caller repo
+        required: true
+        type: string
+      aws-role-arn:
+        description: Role to assume with OIDC (the caller's gh-<repo>-ci role)
+        required: true
+        type: string
+      dataset:
+        type: string
+        default: datasets/grounded_qa.jsonl
+      limit:
+        description: Optional case limit, to cap Bedrock cost
+        type: string
+        default: ""
+      model-env:
+        description: Lines of KEY=VALUE for model tiers, e.g. FAST_MODEL=us.amazon.nova-lite-v1:0
+        type: string
+        default: ""
+      aws-region:
+        type: string
+        default: us-east-1
+      upload-to:
+        description: Optional s3://bucket/prefix for the run files
+        type: string
+        default: ""
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.aws-role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+      - run: uv sync --frozen
+      - name: Model tiers
+        env:
+          MODEL_ENV: ${{ inputs.model-env }}
+        run: printf '%s\n' "$MODEL_ENV" >> "$GITHUB_ENV"
+      - name: Pull the dataset when it is DVC-tracked
+        env:
+          DATASET: ${{ inputs.dataset }}
+        run: |
+          if [ -f "$DATASET.dvc" ]; then uvx --from "dvc[s3]" dvc pull "$DATASET.dvc"; fi
+      - name: Run
+        env:
+          TARGET: ${{ inputs.target }}
+          SPLIT: ${{ inputs.split }}
+          DATASET: ${{ inputs.dataset }}
+          LIMIT: ${{ inputs.limit }}
+          UPLOAD_TO: ${{ inputs.upload-to }}
+        run: |
+          args=(--target "$TARGET" --split "$SPLIT" --dataset "$DATASET" --run-id gate --no-cache)
+          if [ -n "$LIMIT" ]; then args+=(--limit "$LIMIT"); fi
+          if [ -n "$UPLOAD_TO" ]; then args+=(--upload-to "$UPLOAD_TO"); fi
+          uv run evalkit run "${args[@]}" > /dev/null
+      - name: Gate
+        env:
+          BASELINE: ${{ inputs.baseline }}
+          THRESHOLDS: ${{ inputs.thresholds }}
+        run: |
+          set -o pipefail
+          uv run evalkit gate --run results/gate.jsonl --baseline "$BASELINE" \
+            --thresholds "$THRESHOLDS" | tee gate.md
+      - name: Put the table on the pull request
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## Eval gate"
+            echo
+            cat results/gate.md 2>/dev/null || true
+            echo
+            cat gate.md 2>/dev/null || true
+          } > comment.md
+          gh pr comment "$PR" --body-file comment.md
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: |
+            results/gate.*
+            gate.md

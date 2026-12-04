@@ -1,0 +1,24 @@
+name: eval-gate-selftest
+# Calls the reusable gate with the fake oracle target: proves OIDC, DVC pull and the PR comment
+# work without spending on Bedrock. Needs the repository variable AWS_CI_ROLE_ARN.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/eval-gate*.yml"
+      - "src/**"
+      - "thresholds.yaml"
+      - "baseline.json"
+  workflow_dispatch:
+jobs:
+  gate:
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/eval-gate.yml
+    with:
+      target: fake:oracle
+      split: dev
+      baseline: baseline.json
+      thresholds: thresholds.yaml
+      aws-role-arn: ${{ vars.AWS_CI_ROLE_ARN }}

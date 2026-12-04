@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from evalkit import calibration, dataset, gate, online, report, review, tracking
-from evalkit.model_config import load_env, load_prices
+from evalkit import calibration, crossvendor, dataset, gate, online, report, review, tracking
+from evalkit.model_config import BedrockClient, load_env, load_prices, resolve_model
 from evalkit.models import Case, RunMeta
 from evalkit.runner import Cache, load_run, run_cases, write_run
+from evalkit.scorers import judge as judge_mod
 from evalkit.scorers.exact import DETERMINISTIC
 from evalkit.targets import build_target
 
@@ -139,6 +141,114 @@ def _review(args: argparse.Namespace) -> int:
     return 0
 
 
+def _make_judge(args: argparse.Namespace) -> judge_mod.Judge:
+    load_env()
+    model_id = resolve_model(args.judge_model)
+    return judge_mod.Judge(
+        BedrockClient(),
+        model_id,
+        prices=load_prices(args.prices),
+        cache_dir=args.cache_dir / "judge",
+    )
+
+
+def _judge(args: argparse.Namespace) -> int:
+    results, meta = load_run(args.run)
+    cases = _cases_by_id(args.dataset)
+    missing = [r.case_id for r in results if r.case_id not in cases]
+    if missing:
+        print(f"{len(missing)} cases are not in {args.dataset}, e.g. {missing[0]}", file=sys.stderr)
+        return 2
+    if args.limit:
+        results = results[: args.limit]
+    judge = _make_judge(args)
+    judge_mod.judge_run(judge, cases, results, concurrency=args.concurrency)
+    if meta is None:
+        print("run has no meta.json; cannot update it", file=sys.stderr)
+        return 2
+    meta.judge_model = judge.model_id
+    meta.judge_prompt_version = judge_mod.PROMPT_VERSION
+    path = write_run(results, meta, args.run.parent)
+    thresholds = gate.load_thresholds(args.thresholds) if args.thresholds.exists() else {}
+    summary = report.summarize(results, thresholds)
+    path.with_suffix(".md").write_text(report.render_markdown(summary, meta))
+    cost = sum(r.scores[review.JUDGE].detail.get("judge_cost_usd", 0.0) for r in results)
+    calls = sum(r.scores[review.JUDGE].detail.get("source") == "judge" for r in results)
+    low = sum(bool(r.scores[review.JUDGE].detail.get("low_confidence")) for r in results)
+    errs = sum("error" in r.scores[review.JUDGE].detail for r in results)
+    m = summary["metrics"][review.JUDGE]
+    print(
+        f"{review.JUDGE}: {m['mean']:.3f} (95% CI {m['ci_lo']:.3f} to {m['ci_hi']:.3f}), "
+        f"{calls} judge calls, {low} low confidence, {errs} errors, judge cost ${cost:.4f}"
+    )
+    print(f"updated {path} and {path.with_suffix('.md')}")
+    return 0
+
+
+def _judge_pair(args: argparse.Namespace) -> int:
+    (a, meta_a), (b, meta_b) = load_run(args.run_a), load_run(args.run_b)
+    cases = _cases_by_id(args.dataset)
+    judge = _make_judge(args)
+    res = judge_mod.judge_pairs(judge, cases, a, b, concurrency=args.concurrency)
+    name_a = meta_a.run_id if meta_a else args.run_a.stem
+    name_b = meta_b.run_id if meta_b else args.run_b.stem
+    print(judge_mod.render_pairwise(res, name_a, name_b, judge.model_id))
+    return 0
+
+
+def _cross_vendor(args: argparse.Namespace) -> int:
+    load_env()
+    cases = _load_cases(args.dataset, args.split, args.limit)
+    if not cases:
+        print("no cases selected", file=sys.stderr)
+        return 2
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    prices = load_prices(args.prices)
+    client = BedrockClient()
+    cache = None if args.no_cache else Cache(args.cache_dir)
+    runs = crossvendor.run_models(
+        cases,
+        str(args.target),
+        models,
+        client,
+        env=dict(os.environ),
+        prices=prices,
+        cache=cache,
+        concurrency=args.concurrency,
+    )
+    manifest_path = args.dataset.with_suffix(".manifest.json")
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    base = {
+        "created_at": stamp,
+        "split": args.split,
+        "dataset_sha256": manifest.get("sha256"),
+        "dataset_version": (manifest.get("ai_rag_data") or {}).get("dataset_version"),
+    }
+    judge = None
+    if args.judge:
+        args.judge_model = args.judge_model or "STRONG_MODEL"
+        judge = _make_judge(args)
+        by_id = {c.id: c for c in cases}
+    thresholds = gate.load_thresholds(args.thresholds) if args.thresholds.exists() else {}
+    rows = []
+    for _, target, results in runs:
+        if judge:
+            judge_mod.judge_run(judge, by_id, results, concurrency=args.concurrency)
+        meta = crossvendor.meta_for(f"xv_{crossvendor.slug(target.model)}", target, results, base)
+        if judge:
+            meta.judge_model, meta.judge_prompt_version = judge.model_id, judge_mod.PROMPT_VERSION
+        path = write_run(results, meta, args.out_dir)
+        summary = report.summarize(results, thresholds)
+        path.with_suffix(".md").write_text(report.render_markdown(summary, meta))
+        rows.append((target.model, summary))
+    table = crossvendor.render_table(rows, args.split, Path(args.target).stem)
+    (args.out_dir / "cross_vendor.md").write_text(table)
+    print(table)
+    print(f"wrote {args.out_dir / 'cross_vendor.md'} and one run file per model")
+    return 0
+
+
 def _calibrate(args: argparse.Namespace) -> int:
     results, _ = load_run(args.run)
     judge = {
@@ -233,6 +343,45 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--dataset", type=Path, default=Path("datasets/grounded_qa.jsonl"))
     pr.add_argument("--out", type=Path, default=Path("datasets/regression.jsonl"))
     pr.set_defaults(func=_review)
+
+    jd = sub.add_parser("judge", help="add judge_correctness scores to an existing run")
+    jd.add_argument("--run", type=Path, required=True)
+    jd.add_argument("--judge-model", default="STRONG_MODEL")
+    jd.add_argument("--dataset", type=Path, default=Path("datasets/grounded_qa.jsonl"))
+    jd.add_argument("--limit", type=int, default=None)
+    jd.add_argument("--concurrency", type=int, default=4)
+    jd.add_argument("--cache-dir", type=Path, default=Path(".evalcache"))
+    jd.add_argument("--prices", type=Path, default=Path("prices.yaml"))
+    jd.add_argument("--thresholds", type=Path, default=Path("thresholds.yaml"))
+    jd.set_defaults(func=_judge)
+
+    jp = sub.add_parser("judge-pair", help="pairwise judge of two runs, both orders")
+    jp.add_argument("run_a", type=Path)
+    jp.add_argument("run_b", type=Path)
+    jp.add_argument("--judge-model", default="STRONG_MODEL")
+    jp.add_argument("--dataset", type=Path, default=Path("datasets/grounded_qa.jsonl"))
+    jp.add_argument("--concurrency", type=int, default=4)
+    jp.add_argument("--cache-dir", type=Path, default=Path(".evalcache"))
+    jp.add_argument("--prices", type=Path, default=Path("prices.yaml"))
+    jp.set_defaults(func=_judge_pair)
+
+    xv = sub.add_parser("cross-vendor", help="same prompt on several Bedrock models")
+    xv.add_argument("--target", type=Path, required=True, help="prompt YAML")
+    xv.add_argument(
+        "--models", required=True, help="comma-separated tier names or inference profile IDs"
+    )
+    xv.add_argument("--split", choices=["dev", "heldout", "all"], default="heldout")
+    xv.add_argument("--dataset", type=Path, default=Path("datasets/grounded_qa.jsonl"))
+    xv.add_argument("--limit", type=int, default=None)
+    xv.add_argument("--concurrency", type=int, default=4)
+    xv.add_argument("--no-cache", action="store_true")
+    xv.add_argument("--cache-dir", type=Path, default=Path(".evalcache"))
+    xv.add_argument("--out-dir", type=Path, default=Path("results"))
+    xv.add_argument("--prices", type=Path, default=Path("prices.yaml"))
+    xv.add_argument("--thresholds", type=Path, default=Path("thresholds.yaml"))
+    xv.add_argument("--judge", action="store_true", help="also add judge_correctness scores")
+    xv.add_argument("--judge-model", default=None)
+    xv.set_defaults(func=_cross_vendor)
 
     cal = sub.add_parser("calibrate", help="judge vs human agreement")
     cal.add_argument("--run", type=Path, required=True, help="a scored run with judge scores")
