@@ -3,7 +3,7 @@
 A small, installable evaluation harness for grounded question answering. It scores model outputs with deterministic checks and a calibrated LLM judge, routes disputed cases to a human reviewer, reports every metric with a bootstrap confidence interval, and fails CI when quality drops.
 
 - **Deterministic scorers:** abstention match, cited-document F1, JSON schema validity, lexical fact recall, field-level F1 for extraction.
-- **LLM judge (Amazon Bedrock):** Claude judges Nova outputs at temperature 0 with a strict JSON verdict; pairwise comparison runs in both orders. The judge is trusted only after calibration against human labels (kappa >= 0.6 on 30+ labels).
+- **LLM judge (Amazon Bedrock):** a judge from a different vendor than the target (gpt-oss-120b judging Nova, Qwen and Mistral outputs) at temperature 0 with a strict JSON verdict; pairwise comparison runs in both orders. The judge is trusted only after calibration against human labels (kappa >= 0.6 on 30+ labels; measured 0.65 on 36).
 - **Human review loop:** CSV queue of disagreements, low-confidence verdicts and a random sample of passes; labels carry reviewer and timestamp; confirmed failures become regression cases.
 - **Statistics:** bootstrap CIs, paired bootstrap and exact McNemar for run comparison.
 - **Gate:** exits non-zero when a metric falls below its threshold or regresses beyond tolerance against `baseline.json`.
@@ -37,9 +37,9 @@ uv run evalkit run --target prompts/grounded_qa_v2.yaml --split heldout --run-id
 uv run evalkit compare results/qa_v1.jsonl results/qa_v2.jsonl
 
 # add judge scores, pairwise judge, cross-vendor table
-uv run evalkit judge --run results/qa_v2.jsonl
-uv run evalkit judge-pair results/qa_v1.jsonl results/qa_v2.jsonl
-uv run evalkit cross-vendor --target prompts/grounded_qa_v1.yaml --models CHEAP_MODEL,FAST_MODEL,FALLBACK_MODEL,OPEN_WEIGHT_MODEL --judge
+uv run evalkit judge --run results/qa_v2.jsonl --judge-model <judge-model-id>
+uv run evalkit judge-pair results/qa_v1.jsonl results/qa_v2.jsonl --judge-model <judge-model-id>
+uv run evalkit cross-vendor --target prompts/grounded_qa_v1.yaml --models CHEAP_MODEL,FAST_MODEL,FALLBACK_MODEL,OPEN_WEIGHT_MODEL --judge --judge-model <judge-model-id>
 
 # human review and judge calibration
 uv run evalkit review queue --run results/qa_v2.jsonl      # fill the `label` column: pass or fail

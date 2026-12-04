@@ -5,3 +5,5 @@ mlruns/
 *.pyc
 .evalcache/
 mlflow.db
+.idea/
+review_queue.csv
