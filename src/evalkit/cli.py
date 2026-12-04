@@ -196,7 +196,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--thresholds", type=Path, default=Path("thresholds.yaml"))
     r.add_argument("--seed", type=int, default=42)
     r.add_argument("--mlflow", action="store_true", help="log the run to MLflow")
-    r.add_argument("--mlflow-uri", default="file:./mlruns")
+    r.add_argument("--mlflow-uri", default="sqlite:///mlflow.db")
     r.add_argument("--upload-to", default=None, help="s3://bucket/prefix for the run files")
     r.set_defaults(func=_run)
 

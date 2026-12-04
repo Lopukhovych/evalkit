@@ -4,3 +4,4 @@ results/
 mlruns/
 *.pyc
 .evalcache/
+mlflow.db
