@@ -1,0 +1,5 @@
+# USD per 1M tokens, on-demand, us-east-1. Pinned by hand: check the AWS Bedrock pricing page
+# before you publish cost numbers, and add the other models you run. A model missing here
+# reports its cost as unknown. Keys match the end of the inference profile ID.
+amazon.nova-micro-v1:0: {input_per_1m: 0.035, output_per_1m: 0.14}
+amazon.nova-lite-v1:0: {input_per_1m: 0.06, output_per_1m: 0.24}

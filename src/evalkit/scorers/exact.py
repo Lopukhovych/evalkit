@@ -18,6 +18,17 @@ from evalkit.models import AnswerPayload, Case, Output, ScoreResult
 
 Scorer = Callable[[Case, Output], ScoreResult]
 
+_STOP = frozenset(
+    "a an and are as at be been by for from has have in is it its of on or that the their "
+    "this to was were will with which who what when where".split()
+)
+# Some gold facts are grading rubrics ("The answer must state that X"); drop the lead-in and
+# compare the content that follows.
+_RUBRIC = re.compile(
+    r"^the answer (must|should) (state|mention|say|include|indicate|note|explain|specify|"
+    r"identify|provide|list|contain|reference|describe|confirm)( at some point)?( that)?\s+",
+    re.IGNORECASE,
+)
 _PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
 _SPACE = re.compile(r"\s+")
 
@@ -87,6 +98,26 @@ def contains_facts(case: Case, output: Output) -> ScoreResult:
     )
 
 
+def fact_recall(case: Case, output: Output, threshold: float = 0.5) -> ScoreResult:
+    """Lexical fact coverage. A gold fact counts as covered when at least `threshold` of its
+    content tokens (stopwords removed) appear in the answer. This is a cheap proxy that misses
+    paraphrase (the gold answers reach about 0.92 against their own facts at this threshold, so
+    treat it as a floor check, not a quality score); the calibrated judge is the primary
+    correctness metric. Not applicable to
+    cases without facts (for example abstention cases)."""
+    facts = case.expected.answer_facts
+    if not facts:
+        return ScoreResult(name="fact_recall", value=1.0, applicable=False)
+    answer_tokens = set(normalize(output.answer).split())
+    covered = 0
+    for fact in facts:
+        tokens = [t for t in normalize(_RUBRIC.sub("", fact)).split() if t not in _STOP]
+        if not tokens or sum(t in answer_tokens for t in tokens) / len(tokens) >= threshold:
+            covered += 1
+    value = covered / len(facts)
+    return ScoreResult(name="fact_recall", value=value, passed=value == 1.0)
+
+
 def regex_match(pattern: str, name: str = "regex_match") -> Scorer:
     """Build a scorer that passes when `pattern` matches the answer (case-insensitive)."""
     compiled = re.compile(pattern, re.IGNORECASE)
@@ -129,7 +160,7 @@ DETERMINISTIC: dict[str, Scorer] = {
     "abstention_match": abstention_match,
     "cited_doc_f1": cited_doc_f1,
     "schema_valid": schema_valid,
-    "contains_facts": contains_facts,
+    "fact_recall": fact_recall,
 }
 
 __all__ = [
@@ -140,6 +171,7 @@ __all__ = [
     "cited_doc_f1",
     "contains_facts",
     "extraction_f1",
+    "fact_recall",
     "field_f1",
     "normalize",
     "regex_match",
