@@ -1,0 +1,58 @@
+name: score-traces
+# Reusable workflow: score a sample of production traces and publish AiRag/OnlineQuality.
+#   permissions: { id-token: write, contents: read }
+on:
+  workflow_call:
+    inputs:
+      repo:
+        description: Repo name used as the `repo` metric dimension and the trace prefix
+        required: true
+        type: string
+      traces-bucket:
+        description: S3 bucket that holds traces/<repo>/
+        required: true
+        type: string
+      since:
+        type: string
+        default: 24h
+      sample:
+        type: string
+        default: "1.0"
+      threshold:
+        type: string
+        default: "0.8"
+      aws-role-arn:
+        required: true
+        type: string
+      aws-region:
+        type: string
+        default: us-east-1
+      evalkit-ref:
+        description: evalkit tag to run
+        type: string
+        default: v0.1.0
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: astral-sh/setup-uv@v5
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.aws-role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+      - name: Score traces and publish the metric
+        env:
+          REPO: ${{ inputs.repo }}
+          BUCKET: ${{ inputs.traces-bucket }}
+          SINCE: ${{ inputs.since }}
+          SAMPLE: ${{ inputs.sample }}
+          THRESHOLD: ${{ inputs.threshold }}
+          REF: ${{ inputs.evalkit-ref }}
+        run: |
+          uvx --from "git+https://github.com/Lopukhovych/evalkit@${REF}" evalkit score-traces \
+            --traces "s3://${BUCKET}/traces/${REPO}/" --repo "$REPO" --since "$SINCE" \
+            --sample "$SAMPLE" --threshold "$THRESHOLD" --publish-metric
