@@ -52,7 +52,10 @@ def select_for_review(
 
 
 def write_queue(
-    picked: Sequence[tuple[CaseResult, str]], cases: Mapping[str, Case], path: str | Path
+    picked: Sequence[tuple[CaseResult, str]],
+    cases: Mapping[str, Case],
+    path: str | Path,
+    blind: bool = False,
 ) -> int:
     with Path(path).open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
@@ -68,8 +71,8 @@ def write_queue(
                     "expected_answer": c.expected.answer or "(should abstain)",
                     "model_answer": r.output.answer
                     or ("(abstained)" if r.output.abstained else ""),
-                    "judge_value": j.value,
-                    "judge_reason": j.detail.get("reason", ""),
+                    "judge_value": "" if blind else j.value,
+                    "judge_reason": "" if blind else j.detail.get("reason", ""),
                     "label": "",
                     "note": "",
                 }
